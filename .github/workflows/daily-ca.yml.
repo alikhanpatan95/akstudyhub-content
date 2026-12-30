@@ -1,0 +1,35 @@
+name: Daily APPSC Current Affairs Auto-Publish
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # 5:30 AM IST every day
+  workflow_dispatch:     # Lets you test manually anytime
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Gemini SDK
+        run: pip install google-genai
+
+      - name: Generate and update ak-data.json
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/update_ca.py
+
+      - name: Commit updated ak-data.json
+        run: |
+          git config user.name "AK Study Hub Bot"
+          git config user.email "bot@akstudyhub.local"
+          git add ak-data.json
+          git diff --cached --quiet || git commit -m "Daily CA update $(TZ=Asia/Kolkata date +%Y-%m-%d)"
+          git push
