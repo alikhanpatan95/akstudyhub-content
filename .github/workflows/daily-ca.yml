@@ -19,7 +19,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install Gemini SDK
-        run: pip install google-genai
+        run: pip install google-genai feedparser
 
       - name: Generate and update ak-data.json
         env:
