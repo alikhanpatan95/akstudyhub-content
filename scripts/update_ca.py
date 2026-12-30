@@ -3,20 +3,53 @@ import json
 import os
 import re
 from zoneinfo import ZoneInfo
+import feedparser
 from google import genai
 from google.genai import types
 
 DATA_FILE = "ak-data.json"
 TODAY = datetime.datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%Y-%m-%d")
 
-PROMPT = f"""Generate today's ({TODAY}) daily current affairs edition for Andhra Pradesh competitive exams, strictly aligned to the latest APPSC Group 1 & Group 2 syllabus.
+RSS_FEEDS = [
+    ("Andhra Pradesh", "https://www.thehindu.com/news/national/andhra-pradesh/feeder/default.rss"),
+    ("National", "https://www.thehindu.com/news/national/feeder/default.rss"),
+    ("Economy", "https://www.thehindu.com/business/Economy/feeder/default.rss"),
+    ("Sci-Tech", "https://www.thehindu.com/sci-tech/science/feeder/default.rss"),
+]
 
-Use Google Search to gather 6 verified news stories from the past 24 hours prioritizing:
-1. Andhra Pradesh state news, schemes, economy, industrial parks, governance, agriculture
-2. Indian Polity, Economy, Supreme Court/Parliament, and Society
-3. Science & Tech (ISRO/DRDO), Environment, International Relations, Sports, and Awards
+def fetch_headlines():
+    lines = []
+    for label, url in RSS_FEEDS:
+        try:
+            feed = feedparser.parse(url)
+            for entry in feed.entries[:6]:
+                title = entry.get("title", "").strip()
+                summary = re.sub(r"<[^>]+>", "", entry.get("summary", "")).strip()[:220]
+                if title:
+                    lines.append(f"[{label}] {title} — {summary}")
+        except Exception as e:
+            print(f"Skipped {label}: {e}")
+    return "\n".join(lines[:20])
 
-Return ONLY a valid JSON array (no markdown fences, no commentary) of objects matching this EXACT schema:
+def extract_json_array(text: str):
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    match = re.search(r"\[.*\]", cleaned, re.DOTALL)
+    if not match:
+        raise ValueError(f"Could not find JSON array in model output:\n{text[:400]}")
+    return json.loads(match.group(0))
+
+def main():
+    headlines = fetch_headlines()
+    if not headlines:
+        raise RuntimeError("No RSS headlines fetched.")
+
+    prompt = f"""You are an APPSC Group 1 & Group 2 exam expert for Andhra Pradesh.
+Using ONLY the verified news headlines below from {TODAY}, pick the 6 most important exam-relevant stories (prioritize Andhra Pradesh state news, economy, polity, science & tech, environment).
+
+HEADLINES:
+{headlines}
+
+Return ONLY a valid JSON array (no markdown fences, no commentary) matching this EXACT schema:
 [
   {{
     "tag": "AP Economy",
@@ -27,23 +60,11 @@ Return ONLY a valid JSON array (no markdown fences, no commentary) of objects ma
   }}
 ]
 """
-
-def extract_json_array(text: str):
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-    match = re.search(r"\[.*\]", cleaned, re.DOTALL)
-    if not match:
-        raise ValueError(f"Could not find JSON array in model output:\n{text[:400]}")
-    return json.loads(match.group(0))
-
-def main():
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
-        contents=PROMPT,
-        config=types.GenerateContentConfig(
-            tools=[types.Tool(google_search=types.GoogleSearch())],
-            temperature=0.2,
-        ),
+        contents=prompt,
+        config=types.GenerateContentConfig(temperature=0.2),
     )
     items = extract_json_array(response.text)
 
