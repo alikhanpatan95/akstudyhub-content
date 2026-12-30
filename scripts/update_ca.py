@@ -86,8 +86,10 @@ Return ONLY a valid JSON array (no markdown fences, no commentary) matching this
 
     data["ca"].sort(key=lambda e: e.get("date", ""), reverse=True)
 
+    data["rev"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
     with open(DATA_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
     print(f"Updated {DATA_FILE} with {len(items)} items for {TODAY}.")
 
